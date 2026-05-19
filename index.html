@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SRG Creator Score</title>
+
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #F7F5F0;
+    --surface: #FFFFFF;
+    --border: #E2DED6;
+    --text: #1A1814;
+    --muted: #8C8880;
+    --accent: #1A1814;
+    --tier-a: #0A6640;
+    --tier-a-bg: #E6F4ED;
+    --tier-b: #1A4F8A;
+    --tier-b-bg: #E8F0FA;
+    --tier-c: #6B5A00;
+    --tier-c-bg: #FBF6E0;
+    --none: #C8C4BC;
+  }
+
+  body {
+    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 2rem 1rem;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 520px;
+  }
+
+  .criteria { display: flex; flex-direction: column; gap: 2px; margin-bottom: 2rem; }
+
+  .criterion {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: 16px;
+    transition: border-color 0.15s;
+  }
+
+  .criterion:focus-within { border-color: var(--text); }
+
+  .crit-info { min-width: 0; }
+
+  .crit-name {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: 2px;
+  }
+
+  .crit-weight {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 10px;
+    color: var(--muted);
+  }
+
+  .score-input-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  input[type="number"] {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 18px;
+    font-weight: 500;
+    width: 52px;
+    height: 40px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    text-align: center;
+    outline: none;
+    -moz-appearance: textfield;
+    transition: border-color 0.15s;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
+
+  input[type="number"]:focus { border-color: var(--text); background: #fff; }
+
+  .score-max {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .weighted-score {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
+    min-width: 40px;
+    text-align: right;
+    transition: color 0.2s;
+  }
+
+  .weighted-score.active { color: var(--text); }
+
+  .total-score {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 48px;
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    color: var(--text);
+  }
+
+  .total-denom {
+    font-size: 20px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .result-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .result-top {
+    padding: 20px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .progress-wrap {
+    flex: 1;
+    padding-bottom: 4px;
+  }
+
+  .progress-track {
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--text);
+    width: 0%;
+    transition: width 0.3s ease, background 0.3s ease;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="criteria" id="criteria"></div>
+
+  <div class="result-panel">
+    <div class="result-top">
+      <div class="total-score" id="total-score">—<span class="total-denom"></span></div>
+      <div class="progress-wrap">
+        <div class="progress-track">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const CRITERIA = [
+  { id: "culinary",  name: "Culinary credibility", weight: 25 },
+  { id: "screen",    name: "Screen presence",       weight: 22 },
+  { id: "audience",  name: "Audience pull",          weight: 18 },
+  { id: "format",    name: "Format instinct",        weight: 15 },
+  { id: "brand",     name: "Brand alignment",        weight: 12 },
+  { id: "growth",    name: "Growth trajectory",      weight: 8  },
+];
+
+const scores = {};
+CRITERIA.forEach(c => scores[c.id] = null);
+
+function buildCriteria() {
+  const container = document.getElementById('criteria');
+  CRITERIA.forEach(c => {
+    const div = document.createElement('div');
+    div.className = 'criterion';
+    div.innerHTML = `
+      <div class="crit-info">
+        <p class="crit-name">${c.name}</p>
+        <p class="crit-weight">Weight: ${c.weight}%</p>
+      </div>
+      <div class="score-input-wrap">
+        <input type="number" min="1" max="10" placeholder="—" id="input-${c.id}" oninput="handleInput('${c.id}', this.value)">
+        <span class="score-max">/10</span>
+      </div>
+      <div class="weighted-score" id="ws-${c.id}">—</div>
+    `;
+    container.appendChild(div);
+  });
+}
+
+function handleInput(id, val) {
+  const num = parseFloat(val);
+  const crit = CRITERIA.find(c => c.id === id);
+  const wsEl = document.getElementById(`ws-${id}`);
+
+  if (val === '' || isNaN(num)) {
+    scores[id] = null;
+    wsEl.textContent = '—';
+    wsEl.classList.remove('active');
+  } else {
+    const clamped = Math.min(10, Math.max(1, num));
+    scores[id] = clamped;
+    const ws = (clamped / 10) * crit.weight;
+    wsEl.textContent = ws % 1 === 0 ? ws.toFixed(0) : ws.toFixed(1);
+    wsEl.classList.add('active');
+  }
+  updateResult();
+}
+
+function updateResult() {
+  const filled = CRITERIA.filter(c => scores[c.id] !== null);
+  const totalEl = document.getElementById('total-score');
+  const fillEl = document.getElementById('progress-fill');
+
+  if (filled.length === 0) {
+    totalEl.innerHTML = '—';
+    fillEl.style.width = '0%';
+    fillEl.style.background = 'var(--text)';
+    return;
+  }
+
+  const total = CRITERIA.reduce((sum, c) => {
+    return sum + (scores[c.id] !== null ? (scores[c.id] / 10) * c.weight : 0);
+  }, 0);
+
+  const isComplete = filled.length === CRITERIA.length;
+  const display = total % 1 === 0 ? total.toFixed(0) : total.toFixed(1);
+
+  totalEl.innerHTML = display + (isComplete ? '<span class="total-denom">/100</span>' : '');
+  fillEl.style.width = `${Math.min(total, 100)}%`;
+
+  if (total >= 80) {
+    fillEl.style.background = '#0A6640';
+  } else if (total >= 55) {
+    fillEl.style.background = '#1A4F8A';
+  } else {
+    fillEl.style.background = '#6B5A00';
+  }
+}
+
+function copyResult() {}
+function resetAll() {}
+
+buildCriteria();
+</script>
+</body>
+</html>
